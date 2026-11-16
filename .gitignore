@@ -1,0 +1,22 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Data, processing outputs, and run logs
+data/
+output/
+logs/
+
+# Testing & tool caches
+.pytest_cache/
+.coverage
+htmlcov/
+.bandit

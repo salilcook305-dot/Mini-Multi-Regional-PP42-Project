@@ -1,0 +1,234 @@
+"""Main CLI entrypoint for Mini PP42 telecom call record mediation pipeline.
+
+Supported Commands:
+  generate: Synthesize binary AMA call records with fictional numbers and injected errors.
+  run:      Process, validate, route, and audit a single regional AMA file.
+  run-all:  Process test files across all 7 allowed regional switches.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from src.generator import generate_ama_file
+from src.router import load_config, process_ama_file
+from src.security import (
+    ALLOWED_REGIONS,
+    SecurityError,
+    get_project_root,
+    get_safe_data_file,
+    sanitize_log_value,
+    validate_region_name,
+)
+
+
+def handle_generate(args: argparse.Namespace) -> int:
+    """Generate synthetic AMA binary file with fictional numbers and error injection."""
+    try:
+        region = validate_region_name(args.region)
+        count = int(args.count)
+        error_rate = float(args.error_rate)
+
+        if count <= 0:
+            print("Error: --count must be a positive integer.", file=sys.stderr)
+            return 1
+
+        if not (0.0 <= error_rate <= 1.0):
+            print("Error: --error-rate must be between 0.0 and 1.0.", file=sys.stderr)
+            return 1
+
+        output_path = (
+            Path(args.output).resolve()
+            if args.output
+            else None
+        )
+
+        created_path = generate_ama_file(
+            region_name=region,
+            count=count,
+            error_rate=error_rate,
+            output_path=output_path,
+        )
+
+        from src.security import calculate_sha256
+
+        file_hash = calculate_sha256(created_path)
+        print(f"Successfully generated AMA file: {created_path.name}")
+        print(f"  Region:     {region.title()}")
+        print(f"  Records:    {count}")
+        print(f"  Error Rate: {error_rate * 100:.1f}%")
+        print(f"  SHA-256:    {file_hash}")
+        return 0
+
+    except (SecurityError, ValueError) as exc:
+        print(f"Generation failed: {sanitize_log_value(exc)}", file=sys.stderr)
+        return 1
+
+
+def handle_run(args: argparse.Namespace) -> int:
+    """Process a single regional AMA file through the mediation pipeline."""
+    try:
+        region = validate_region_name(args.region)
+        file_path = Path(args.file).resolve()
+
+        if not file_path.is_file():
+            print(f"Error: Specified file not found: {file_path}", file=sys.stderr)
+            return 1
+
+        config = load_config()
+        summary = process_ama_file(
+            file_path=file_path,
+            region_name=region,
+            config=config,
+        )
+
+        reject_rate = (
+            (summary.rejected / summary.total) if summary.total > 0 else 0.0
+        )
+        print(f"Mediation Complete: {summary.file_name}")
+        print(f"  Region:       {summary.region.title()}")
+        print(f"  Total:        {summary.total:,}")
+        print(f"  Accepted:     {summary.accepted:,}")
+        print(f"  Rejected:     {summary.rejected:,} ({reject_rate * 100:.2f}%)")
+        print(f"  CountsByType: {summary.counts_by_type}")
+        print(f"  Duration:     {summary.duration:.4f}s")
+        print(f"  SHA-256:      {summary.file_hash}")
+
+        if reject_rate > config.alert_reject_rate:
+            print(
+                f"\n[ALERT] Rejection rate ({reject_rate * 100:.2f}%) exceeded "
+                f"threshold ({config.alert_reject_rate * 100:.1f}%)!"
+            )
+
+        return 0
+
+    except (SecurityError, ValueError) as exc:
+        print(f"Execution failed: {sanitize_log_value(exc)}", file=sys.stderr)
+        return 1
+
+
+def handle_run_all(args: argparse.Namespace) -> int:
+    """Run mediation across all 7 regional switches."""
+    try:
+        config = load_config()
+        data_dir = get_project_root() / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+
+        print("=" * 68)
+        print("Mini PP42 Multi-Regional Batch Execution (All 7 Regions)")
+        print("=" * 68)
+
+        all_summaries = []
+
+        for region in sorted(ALLOWED_REGIONS.keys()):
+            # Use fixed naming convention: data/<region>_batch.ama
+            target_ama = data_dir / f"{region}_batch.ama"
+            # Always ensure test data exists for this run
+            generate_ama_file(
+                region_name=region,
+                count=1000,
+                error_rate=0.05,
+                output_path=target_ama,
+            )
+
+            summary = process_ama_file(
+                file_path=target_ama,
+                region_name=region,
+                config=config,
+            )
+            all_summaries.append(summary)
+
+        # Print consolidated summary table
+        print(
+            f"{'Region':<16} | {'Total':<7} | {'Accepted':<8} | {'Rejected':<8} | {'Reject %':<8} | {'Status'}"
+        )
+        print("-" * 68)
+        for s in all_summaries:
+            rej_pct = (s.rejected / s.total * 100) if s.total > 0 else 0.0
+            status = (
+                "ALERT" if rej_pct > (config.alert_reject_rate * 100) else "OK"
+            )
+            print(
+                f"{s.region:<16} | {s.total:<7} | {s.accepted:<8} | {s.rejected:<8} | {rej_pct:>7.2f}% | {status}"
+            )
+        print("-" * 68)
+        print("All 7 regions processed successfully. Logs updated in logs/runs.jsonl")
+        return 0
+
+    except Exception as exc:
+        print(f"Batch execution failed: {sanitize_log_value(exc)}", file=sys.stderr)
+        return 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build command line argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="python main.py",
+        description="Mini PP42 - Telecom Call-Record Mediation Pipeline",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # 1. generate
+    gen_p = subparsers.add_parser(
+        "generate", help="Synthesize binary AMA test data"
+    )
+    gen_p.add_argument(
+        "--region",
+        required=True,
+        help="Target region (e.g. oregon, washington, utah)",
+    )
+    gen_p.add_argument(
+        "--count",
+        type=int,
+        default=1000,
+        help="Number of records to generate (default: 1000)",
+    )
+    gen_p.add_argument(
+        "--error-rate",
+        type=float,
+        default=0.05,
+        help="Fraction of flawed records to inject (default: 0.05)",
+    )
+    gen_p.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="Optional explicit output file path",
+    )
+    gen_p.set_defaults(handler=handle_generate)
+
+    # 2. run
+    run_p = subparsers.add_parser("run", help="Process a single AMA file")
+    run_p.add_argument(
+        "--region",
+        required=True,
+        help="Region switch name (e.g. oregon)",
+    )
+    run_p.add_argument(
+        "--file",
+        required=True,
+        help="Path to the binary .ama input file",
+    )
+    run_p.set_defaults(handler=handle_run)
+
+    # 3. run-all
+    run_all_p = subparsers.add_parser(
+        "run-all", help="Execute mediation across all 7 regional switches"
+    )
+    run_all_p.set_defaults(handler=handle_run_all)
+
+    return parser
+
+
+def main() -> None:
+    """Entry point."""
+    parser = build_parser()
+    args = parser.parse_args()
+    exit_code = args.handler(args)
+    sys.exit(exit_code)
+
+
+if __name__ == "__main__":
+    main()

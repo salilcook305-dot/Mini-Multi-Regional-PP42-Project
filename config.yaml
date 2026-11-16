@@ -1,0 +1,48 @@
+# Mini PP42 Mediation Pipeline Configuration
+# All configurations are strictly loaded using yaml.safe_load
+
+max_file_bytes: 52428800          # 50 MB DoS protection limit
+max_records: 500000               # Max record count limit
+max_duration_seconds: 86400       # 24 hours call duration limit
+alert_reject_rate: 0.10           # 10% reject threshold for alerts
+
+# Dynamic Routing Table
+# Adding a new record type requires only an entry here and a corresponding writer function
+routes:
+  local:
+    file: "local.csv"
+    format: "csv"
+    record_type_id: 1
+  toll:
+    file: "toll.json"
+    format: "json"
+    record_type_id: 2
+  special:
+    file: "special.xml"
+    format: "xml"
+    record_type_id: 3
+
+rejects:
+  file: "rejects.csv"
+  format: "csv"
+  columns:
+    - "line_number"
+    - "record_type"
+    - "reason"
+
+# Fixed Region Allow-List with optional per-region overrides
+regions:
+  washington:
+    code: 1
+  oregon:
+    code: 2
+  colorado:
+    code: 3
+  utah:
+    code: 4
+  new_mexico:
+    code: 5
+  eastern_north:
+    code: 6
+  eastern_south:
+    code: 7
