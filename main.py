@@ -162,6 +162,47 @@ def handle_run_all(args: argparse.Namespace) -> int:
         return 1
 
 
+def handle_clean_output(args: argparse.Namespace) -> int:
+    """Remove generated files from one or all regional output directories."""
+    try:
+        project_root = get_project_root().resolve()
+        output_root = project_root / "output"
+        regions = (
+            [validate_region_name(args.region)]
+            if args.region
+            else sorted(ALLOWED_REGIONS)
+        )
+
+        if not output_root.exists():
+            print("Output is already clean (no output directory found).")
+            return 0
+        if output_root.is_symlink() or not output_root.is_dir():
+            raise SecurityError("Output path must be a regular project directory.")
+
+        removed_count = 0
+        for region in regions:
+            region_dir = output_root / region
+            if not region_dir.exists():
+                continue
+            if region_dir.is_symlink() or not region_dir.is_dir():
+                raise SecurityError(
+                    f"Output path for region '{region}' must be a regular directory."
+                )
+
+            for entry in region_dir.iterdir():
+                if entry.is_file() and not entry.is_symlink():
+                    entry.unlink()
+                    removed_count += 1
+
+        scope = regions[0] if args.region else "all regions"
+        print(f"Cleaned {removed_count} output file(s) for {scope}.")
+        return 0
+
+    except (OSError, SecurityError, ValueError) as exc:
+        print(f"Output cleanup failed: {sanitize_log_value(exc)}", file=sys.stderr)
+        return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build command line argument parser."""
     parser = argparse.ArgumentParser(
@@ -218,6 +259,16 @@ def build_parser() -> argparse.ArgumentParser:
         "run-all", help="Execute mediation across all 7 regional switches"
     )
     run_all_p.set_defaults(handler=handle_run_all)
+
+    # 4. clean-output
+    clean_p = subparsers.add_parser(
+        "clean-output", help="Remove generated files from regional output folders"
+    )
+    clean_p.add_argument(
+        "--region",
+        help="Clean only this region (omit to clean all regions)",
+    )
+    clean_p.set_defaults(handler=handle_clean_output)
 
     return parser
 

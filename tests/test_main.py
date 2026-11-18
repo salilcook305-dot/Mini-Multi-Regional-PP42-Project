@@ -5,7 +5,13 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from main import build_parser, handle_generate, handle_run, handle_run_all
+from main import (
+    build_parser,
+    handle_clean_output,
+    handle_generate,
+    handle_run,
+    handle_run_all,
+)
 from src.generator import generate_ama_file
 
 
@@ -62,3 +68,33 @@ def test_main_cli_invalid_arguments() -> None:
         ["run", "--region", "oregon", "--file", "nonexistent_file.ama"]
     )
     assert handle_run(bad_run) == 1
+
+
+def test_clean_output_removes_only_selected_region_files(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Clean regional outputs without touching inputs, logs, or nested files."""
+    import main
+
+    monkeypatch.setattr(main, "get_project_root", lambda: tmp_path)
+    oregon_dir = tmp_path / "output" / "oregon"
+    washington_dir = tmp_path / "output" / "washington"
+    nested_dir = oregon_dir / "archive"
+    for directory in (nested_dir, washington_dir, tmp_path / "data", tmp_path / "logs"):
+        directory.mkdir(parents=True)
+
+    (oregon_dir / "rejects.csv").write_text("old output", encoding="utf-8")
+    (nested_dir / "saved.csv").write_text("keep", encoding="utf-8")
+    (washington_dir / "local.csv").write_text("keep", encoding="utf-8")
+    (tmp_path / "data" / "input.ama").write_bytes(b"input")
+    (tmp_path / "logs" / "runs.jsonl").write_text("audit", encoding="utf-8")
+
+    args = build_parser().parse_args(["clean-output", "--region", "oregon"])
+    assert handle_clean_output(args) == 0
+    assert "Cleaned 1 output file(s) for oregon." in capsys.readouterr().out
+
+    assert not (oregon_dir / "rejects.csv").exists()
+    assert (nested_dir / "saved.csv").exists()
+    assert (washington_dir / "local.csv").exists()
+    assert (tmp_path / "data" / "input.ama").exists()
+    assert (tmp_path / "logs" / "runs.jsonl").exists()

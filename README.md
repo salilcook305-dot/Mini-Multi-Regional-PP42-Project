@@ -139,7 +139,19 @@ python main.py run-all
 streamlit run dashboard.py
 ```
 
-#### 5. Run Security Audits & Test Suite
+#### 5. Clean Generated Output
+```bash
+# Clear generated files from all regional output folders
+python main.py clean-output
+
+# Clear only one region's output
+python main.py clean-output --region oregon
+```
+
+This removes files directly inside the selected `output/<region>/` folders.
+It does not delete input files in `data/`, audit logs in `logs/`, or nested folders.
+
+#### 6. Run Security Audits & Test Suite
 ```bash
 # Run complete test suite (37+ tests)
 pytest -v
@@ -161,18 +173,18 @@ The Streamlit dashboard binds to `127.0.0.1` and displays real-time telemetry fr
 +-----------------------------------------------------------------------------------+
 | 📞 Mini PP42 Telecom Mediation Dashboard                                          |
 |                                                                                   |
-| 🚨 CRITICAL REGIONAL ALERT: Oregon exceeds the allowed reject threshold of 10.0%  |
+|  CRITICAL REGIONAL ALERT: Oregon exceeds the allowed reject threshold of 10.0%  |
 |                                                                                   |
 | [ Total Processed: 7,000 ] [ Accepted: 6,650 ] [ Rejected: 350 ] [ Rate: 5.00% ]  |
 |                                                                                   |
 | +------------------------------------+  +---------------------------------------+ |
-| | 📊 Records by Type                 |  | ⚠️ Top Error Reasons                  | |
+| |   Records by Type                 |  |   Top Error Reasons                  | |
 | | Local   ██████████████ 2,210       |  | BAD_TIMESTAMP    ████████ 85          | |
 | | Toll    █████████████  2,190       |  | BAD_CALLING_NUM  ███████  74          | |
 | | Special ██████████████ 2,250       |  | REGION_MISMATCH  ██████   68          | |
 | +------------------------------------+  +---------------------------------------+ |
 |                                                                                   |
-| 🔒 PII-Masked Sample Inspector (Output: Washington)                               |
+|   PII-Masked Sample Inspector (Output: Washington)                               |
 | Line 1 | local | 206*****42 | 206*****88 | 1700000000 | 180s | Complete           |
 +-----------------------------------------------------------------------------------+
 ```
