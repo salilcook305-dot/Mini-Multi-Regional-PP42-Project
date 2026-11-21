@@ -7,6 +7,7 @@ from pathlib import Path
 
 from main import (
     build_parser,
+    handle_clean_data,
     handle_clean_output,
     handle_generate,
     handle_run,
@@ -98,3 +99,34 @@ def test_clean_output_removes_only_selected_region_files(
     assert (washington_dir / "local.csv").exists()
     assert (tmp_path / "data" / "input.ama").exists()
     assert (tmp_path / "logs" / "runs.jsonl").exists()
+
+
+def test_clean_data_removes_only_selected_region_ama_files(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Clean regional AMA inputs without touching outputs or nested files."""
+    import main
+
+    monkeypatch.setattr(main, "get_project_root", lambda: tmp_path)
+    data_dir = tmp_path / "data"
+    nested_dir = data_dir / "archive"
+    nested_dir.mkdir(parents=True)
+
+    oregon_file = data_dir / "oregon_batch.ama"
+    oregon_timestamped = data_dir / "oregon_1234567890.ama"
+    washington_file = data_dir / "washington_batch.ama"
+    unrelated_file = data_dir / "other.txt"
+    for file_path in (oregon_file, oregon_timestamped, washington_file):
+        file_path.write_bytes(b"ama")
+    unrelated_file.write_text("keep", encoding="utf-8")
+    (nested_dir / "saved.ama").write_bytes(b"keep")
+
+    args = build_parser().parse_args(["clean-data", "--region", "oregon"])
+    assert handle_clean_data(args) == 0
+    assert "Cleaned 2 AMA file(s) for oregon." in capsys.readouterr().out
+
+    assert not oregon_file.exists()
+    assert not oregon_timestamped.exists()
+    assert washington_file.exists()
+    assert unrelated_file.exists()
+    assert (nested_dir / "saved.ama").exists()

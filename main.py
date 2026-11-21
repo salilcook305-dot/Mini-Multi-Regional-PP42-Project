@@ -4,6 +4,8 @@ Supported Commands:
   generate: Synthesize binary AMA call records with fictional numbers and injected errors.
   run:      Process, validate, route, and audit a single regional AMA file.
   run-all:  Process test files across all 7 allowed regional switches.
+  clean-output: Remove generated regional output files.
+  clean-data:   Remove AMA input files.
 """
 
 from __future__ import annotations
@@ -203,6 +205,54 @@ def handle_clean_output(args: argparse.Namespace) -> int:
         return 1
 
 
+def handle_clean_data(args: argparse.Namespace) -> int:
+    """Remove binary AMA input files from the project data directory."""
+    try:
+        project_root = get_project_root().resolve()
+        data_root = project_root / "data"
+
+        if not data_root.exists():
+            print("Data is already clean (no data directory found).")
+            return 0
+        if data_root.is_symlink() or not data_root.is_dir():
+            raise SecurityError("Data path must be a regular project directory.")
+
+        if args.file:
+            file_path = get_safe_data_file(args.file)
+            if file_path.suffix.lower() != ".ama":
+                raise SecurityError("Only .ama files can be cleaned.")
+            if not file_path.exists():
+                print(f"AMA file is already clean (not found): {file_path.name}")
+                return 0
+            if file_path.is_symlink() or not file_path.is_file():
+                raise SecurityError("AMA input path must be a regular file.")
+
+            file_path.unlink()
+            print(f"Cleaned 1 AMA file: {file_path.name}")
+            return 0
+
+        region = validate_region_name(args.region) if args.region else None
+        removed_count = 0
+        for entry in data_root.iterdir():
+            if entry.suffix.lower() != ".ama" or not entry.is_file():
+                continue
+            if entry.is_symlink():
+                raise SecurityError(f"Refusing to remove symlinked AMA file: {entry.name}")
+            if region and not entry.name.lower().startswith(f"{region}_"):
+                continue
+
+            entry.unlink()
+            removed_count += 1
+
+        scope = region if region else "all regions"
+        print(f"Cleaned {removed_count} AMA file(s) for {scope}.")
+        return 0
+
+    except (OSError, SecurityError, ValueError) as exc:
+        print(f"Data cleanup failed: {sanitize_log_value(exc)}", file=sys.stderr)
+        return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build command line argument parser."""
     parser = argparse.ArgumentParser(
@@ -269,6 +319,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Clean only this region (omit to clean all regions)",
     )
     clean_p.set_defaults(handler=handle_clean_output)
+
+    # 5. clean-data
+    clean_data_p = subparsers.add_parser(
+        "clean-data", aliases=["clear-ama"], help="Remove generated AMA input files"
+    )
+    clean_data_scope = clean_data_p.add_mutually_exclusive_group()
+    clean_data_scope.add_argument(
+        "--region",
+        help="Clean only this region (omit to clean all regions)",
+    )
+    clean_data_scope.add_argument(
+        "--file",
+        help="Clean one exact .ama file inside the data folder",
+    )
+    clean_data_p.set_defaults(handler=handle_clean_data)
 
     return parser
 

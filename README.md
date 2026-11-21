@@ -151,7 +151,25 @@ python main.py clean-output --region oregon
 This removes files directly inside the selected `output/<region>/` folders.
 It does not delete input files in `data/`, audit logs in `logs/`, or nested folders.
 
-#### 6. Run Security Audits & Test Suite
+#### 6. Clean AMA Input Files
+```bash
+# Remove all .ama files from data/
+python main.py clean-data
+
+# Remove only one region's .ama files
+python main.py clean-data --region oregon
+
+# Remove one exact AMA file
+python main.py clean-data --file oregon_batch.ama
+
+# Alias for the data cleanup command
+python main.py clear-ama --region oregon
+```
+
+This deletes matching regular `.ama` files directly inside `data/`.
+It does not remove nested files, output files, or audit logs.
+
+#### 7. Run Security Audits & Test Suite
 ```bash
 # Run complete test suite (37+ tests)
 pytest -v
