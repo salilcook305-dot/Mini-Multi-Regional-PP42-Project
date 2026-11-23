@@ -51,7 +51,7 @@ def safe_dashboard() -> None:
         config = load_config()
         alert_threshold = config.alert_reject_rate
 
-        st.title("📞 Mini PP42 Telecom Mediation Dashboard")
+        st.title(" Mini PP42 Telecom Mediation Dashboard")
         st.caption(
             "Telecommunications billing mediation telemetry & regional compliance monitor"
         )
@@ -64,7 +64,7 @@ def safe_dashboard() -> None:
         # ---------------------------------------------------------------------
         # 2. SIDEBAR CONTROLS & FILTERS
         # ---------------------------------------------------------------------
-        st.sidebar.header("🔍 Filter Pipeline Runs")
+        st.sidebar.header(" Filter Pipeline Runs")
 
         all_regions = sorted(ALLOWED_REGIONS.keys())
         selected_regions = st.sidebar.multiselect(
@@ -156,7 +156,7 @@ def safe_dashboard() -> None:
         col_left, col_right = st.columns(2)
 
         with col_left:
-            st.subheader("📊 Records by Type")
+            st.subheader("Records by Type")
             type_df = compute_type_breakdown(filtered_df)
             if not type_df.empty:
                 chart_data = type_df.set_index("record_type")
@@ -165,7 +165,7 @@ def safe_dashboard() -> None:
                 st.info("No record type telemetry available for current selection.")
 
         with col_right:
-            st.subheader("⚠️ Top Error Reasons")
+            st.subheader("Top Error Reasons")
             reasons_df = compute_top_error_reasons(filtered_df, top_n=6)
             if not reasons_df.empty:
                 chart_reasons = reasons_df.set_index("reason")
@@ -174,7 +174,7 @@ def safe_dashboard() -> None:
                 st.info("No rejection telemetry available for current selection.")
 
         # Regional Rejection Rate Breakdown Table
-        st.subheader("🌐 Regional Performance & Compliance")
+        st.subheader("Regional Performance & Compliance")
         if not regional_metrics.empty:
             display_regional = regional_metrics.copy()
             display_regional["reject_rate"] = (
@@ -199,7 +199,7 @@ def safe_dashboard() -> None:
         # 6. PII-SAFE SAMPLE RECORD INSPECTION
         # ---------------------------------------------------------------------
         st.markdown("---")
-        st.subheader("🔒 PII-Masked Sample Record Viewer")
+        st.subheader("PII-Masked Sample Record Viewer")
         st.caption(
             "Auditing inspector displaying output records with phone numbers masked to 206*****42."
         )
