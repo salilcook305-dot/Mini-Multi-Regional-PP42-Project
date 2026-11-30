@@ -189,7 +189,7 @@ The Streamlit dashboard binds to `127.0.0.1` and displays real-time telemetry fr
 
 ```
 +-----------------------------------------------------------------------------------+
-| 📞 Mini PP42 Telecom Mediation Dashboard                                          |
+|  Mini PP42 Telecom Mediation Dashboard                                          |
 |                                                                                   |
 |  CRITICAL REGIONAL ALERT: Oregon exceeds the allowed reject threshold of 10.0%  |
 |                                                                                   |
